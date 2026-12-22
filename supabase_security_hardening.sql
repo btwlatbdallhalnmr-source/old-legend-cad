@@ -29,6 +29,9 @@ BEGIN
     IF NEW.role = 'owner' AND NOT public.is_owner() THEN
       RAISE EXCEPTION 'Only the existing owner can create an owner profile';
     END IF;
+    IF NEW.role = 'admin' AND NOT public.is_owner() THEN
+      RAISE EXCEPTION 'Only the owner can create an admin profile';
+    END IF;
     RETURN NEW;
   END IF;
 
@@ -36,8 +39,8 @@ BEGIN
     RAISE EXCEPTION 'The owner profile is protected';
   END IF;
 
-  IF NEW.role = 'owner' AND OLD.role <> 'owner' AND NOT public.is_owner() THEN
-    RAISE EXCEPTION 'Only the owner can grant owner role';
+  IF NEW.role IS DISTINCT FROM OLD.role AND NOT public.is_owner() THEN
+    RAISE EXCEPTION 'Only the owner can change account roles';
   END IF;
 
   IF OLD.role = 'owner' AND NEW.role <> 'owner' THEN
@@ -70,7 +73,10 @@ USING (id = auth.uid() OR public.is_staff());
 
 CREATE POLICY "Staff create non-owner profiles"
 ON public.profiles FOR INSERT
-WITH CHECK (public.is_staff() AND role IN ('admin', 'soldier'));
+WITH CHECK (
+  (public.is_staff() AND role = 'soldier')
+  OR (public.is_owner() AND role = 'admin')
+);
 
 CREATE POLICY "Staff update non-owner profiles"
 ON public.profiles FOR UPDATE
