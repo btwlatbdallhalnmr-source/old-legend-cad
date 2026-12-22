@@ -2,10 +2,8 @@
 -- Run once in Supabase SQL Editor. This does not create Auth users or change passwords.
 BEGIN;
 
--- Keep exactly one owner account.
-CREATE UNIQUE INDEX IF NOT EXISTS profiles_single_owner_idx
-ON public.profiles ((role))
-WHERE role = 'owner';
+-- Allow multiple owner accounts.
+DROP INDEX IF EXISTS public.profiles_single_owner_idx;
 
 -- Prevent admins from granting owner, and protect the owner account from other users.
 CREATE OR REPLACE FUNCTION public.protect_profile_roles()
@@ -66,6 +64,9 @@ DROP POLICY IF EXISTS "Owner delete profiles" ON public.profiles;
 DROP POLICY IF EXISTS "Read own or staff" ON public.profiles;
 DROP POLICY IF EXISTS "Staff create profiles" ON public.profiles;
 DROP POLICY IF EXISTS "Staff update profiles" ON public.profiles;
+DROP POLICY IF EXISTS "Staff create non-owner profiles" ON public.profiles;
+DROP POLICY IF EXISTS "Staff update non-owner profiles" ON public.profiles;
+DROP POLICY IF EXISTS "Staff delete non-owner profiles" ON public.profiles;
 
 CREATE POLICY "Read own or staff"
 ON public.profiles FOR SELECT
@@ -75,13 +76,13 @@ CREATE POLICY "Staff create non-owner profiles"
 ON public.profiles FOR INSERT
 WITH CHECK (
   (public.is_staff() AND role = 'soldier')
-  OR (public.is_owner() AND role = 'admin')
+  OR (public.is_owner() AND role IN ('admin','owner'))
 );
 
 CREATE POLICY "Staff update non-owner profiles"
 ON public.profiles FOR UPDATE
-USING (public.is_staff() AND (role <> 'owner' OR id = auth.uid()))
-WITH CHECK (public.is_staff() AND (role <> 'owner' OR id = auth.uid()));
+USING (public.is_staff())
+WITH CHECK (public.is_staff());
 
 CREATE POLICY "Staff delete non-owner profiles"
 ON public.profiles FOR DELETE
