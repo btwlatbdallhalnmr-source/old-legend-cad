@@ -19,8 +19,8 @@ BEGIN
     IF OLD.role = 'owner' THEN
       RAISE EXCEPTION 'The owner profile cannot be deleted';
     END IF;
-    IF NOT public.is_owner() THEN
-      RAISE EXCEPTION 'Only the owner can delete profiles';
+    IF NOT public.is_staff() THEN
+      RAISE EXCEPTION 'Only staff can delete profiles';
     END IF;
     RETURN OLD;
   END IF;
@@ -83,9 +83,9 @@ ON public.profiles FOR UPDATE
 USING (public.is_staff() AND (role <> 'owner' OR id = auth.uid()))
 WITH CHECK (public.is_staff() AND (role <> 'owner' OR id = auth.uid()));
 
-CREATE POLICY "Owner delete non-owner profiles"
+CREATE POLICY "Staff delete non-owner profiles"
 ON public.profiles FOR DELETE
-USING (public.is_owner() AND role <> 'owner');
+USING (public.is_staff() AND role <> 'owner');
 
 -- Point history: staff can add entries attributed to themselves; owner controls edits/deletes.
 DROP POLICY IF EXISTS "Owner manage points" ON public.point_transactions;
