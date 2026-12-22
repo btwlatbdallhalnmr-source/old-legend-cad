@@ -117,7 +117,7 @@ async function deleteAccount(id){
 async function saveAccountAccess(id){
  if(!currentProfile||!['owner','admin'].includes(currentProfile.role))return alert('هذه العملية للإدارة فقط.');
  const role=currentProfile.role==='owner'?$('accountRole_'+id)?.value:undefined,rank_name=$('accountRank_'+id)?.value;
- if(!['soldier','admin'].includes(role)||!RANKS.includes(rank_name))return alert('بيانات غير صالحة.');
+ if((currentProfile.role==='owner'&&!['soldier','admin'].includes(role))||!RANKS.includes(rank_name))return alert('بيانات غير صالحة.');
  if(!confirm('تأكيد تحديث صلاحية ورتبة هذا الحساب؟'))return;
  const changes={rank_name};if(role)changes.role=role;const {error}=await sb.from('profiles').update(changes).eq('id',id).neq('role','owner');
  if(error){alert('تعذر حفظ التغييرات: '+error.message);return;}
