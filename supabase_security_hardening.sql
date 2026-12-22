@@ -92,6 +92,8 @@ USING (public.is_staff() AND role <> 'owner');
 DROP POLICY IF EXISTS "Owner manage points" ON public.point_transactions;
 DROP POLICY IF EXISTS "Read own points or staff" ON public.point_transactions;
 DROP POLICY IF EXISTS "Staff add points" ON public.point_transactions;
+DROP POLICY IF EXISTS "Owner update points" ON public.point_transactions;
+DROP POLICY IF EXISTS "Owner delete points" ON public.point_transactions;
 
 CREATE POLICY "Read own points or staff"
 ON public.point_transactions FOR SELECT
