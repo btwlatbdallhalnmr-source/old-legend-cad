@@ -51,9 +51,37 @@ Deno.serve(async (req) => {
       if (!setupSecret || typeof body.setup_secret !== "string" || body.setup_secret !== setupSecret) {
         return json({ error: "بيانات إعداد المالك غير صحيحة." }, 403);
       }
-      const { data: ownerExists, error: ownerCheckError } = await admin.from("profiles").select("id").eq("role", "owner").limit(1);
-      if (ownerCheckError) throw new Error("تعذر التحقق من حالة المالك.");
-      if (ownerExists && ownerExists.length > 0) return json({ error: "تم إعداد حساب المالك مسبقاً." }, 409);
+      const fullName = String(body.full_name || "").trim();
+      if (!fullName || fullName.length > 80 || code.length > 30) return json({ error: "تحقق من الاسم واليونت." }, 400);
+
+      const { data: existingCode, error: codeError } = await admin.from("profiles").select("id").eq("radio_code", code).maybeSingle();
+      if (codeError) throw new Error("تعذر التحقق من اليونت.");
+      if (existingCode) return json({ error: "هذا اليونت مسجل مسبقاً." }, 409);
+
+      const { data: owners, error: ownerError } = await admin.from("profiles")
+        .select("id,full_name,radio_code").eq("role", "owner").is("radio_code", null).limit(2);
+      if (ownerError) throw new Error("تعذر العثور على حساب المالك الحالي.");
+      if (!owners || owners.length !== 1) return json({ error: "لم يتم العثور على حساب مالك قديم واحد قابل للإعداد. أوقفنا العملية لحماية الصلاحيات." }, 409);
+
+      const ownerId = owners[0].id;
+      const { data: userData, error: userError } = await admin.auth.admin.getUserById(ownerId);
+      const email = userData?.user?.email;
+      if (userError || !email) throw new Error("تعذر التحقق من حساب المالك الحالي.");
+
+      const { error: updateError } = await admin.from("profiles").update({
+        full_name: fullName, radio_code: code, rank_name: "Chief", role: "owner",
+      }).eq("id", ownerId);
+      if (updateError) throw new Error("تعذر تحديث ملف المالك.");
+
+      const salt = crypto.randomUUID();
+      const passwordHash = await hashPassword(password, salt);
+      const { error: credentialError } = await admin.from("radio_credentials").upsert({
+        user_id: ownerId, password_hash: passwordHash, password_salt: salt, updated_at: new Date().toISOString(),
+      }, { onConflict: "user_id" });
+      if (credentialError) throw new Error("تعذر حفظ كلمة مرور المالك.");
+
+      const session = await issueSession(admin, auth, email);
+      return json({ session });
     }
 
     if (action === "signup" || action === "owner_setup") {
