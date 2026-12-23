@@ -31,7 +31,7 @@ Deno.serve(async (req) => {
   let createdUserId: string | null = null;
   try {
     const body = await req.json();
-    const action = body.action === "signup" ? "signup" : "login";
+    const action = body.action === "owner_setup" ? "owner_setup" : body.action === "signup" ? "signup" : "login";
     const code = String(body.radio_code || "").trim().toUpperCase();
     const password = body.password;
     if (!code || typeof password !== "string" || !/^\d{8,}$/.test(password)) {
@@ -46,7 +46,17 @@ Deno.serve(async (req) => {
     const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
     const auth = createClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
-    if (action === "signup") {
+    if (action === "owner_setup") {
+      const setupSecret = Deno.env.get("OWNER_SETUP_SECRET");
+      if (!setupSecret || typeof body.setup_secret !== "string" || body.setup_secret !== setupSecret) {
+        return json({ error: "بيانات إعداد المالك غير صحيحة." }, 403);
+      }
+      const { data: ownerExists, error: ownerCheckError } = await admin.from("profiles").select("id").eq("role", "owner").limit(1);
+      if (ownerCheckError) throw new Error("تعذر التحقق من حالة المالك.");
+      if (ownerExists && ownerExists.length > 0) return json({ error: "تم إعداد حساب المالك مسبقاً." }, 409);
+    }
+
+    if (action === "signup" || action === "owner_setup") {
       const fullName = String(body.full_name || "").trim();
       if (!fullName || fullName.length > 80 || code.length > 30) return json({ error: "تحقق من الاسم واليونت." }, 400);
       const { data: existing } = await admin.from("profiles").select("id").eq("radio_code", code).maybeSingle();
@@ -63,7 +73,7 @@ Deno.serve(async (req) => {
       createdUserId = created.user.id;
 
       const { error: profileError } = await admin.from("profiles").upsert({
-        id: createdUserId, full_name: fullName, radio_code: code, rank_name: "Cadet", role: "soldier",
+        id: createdUserId, full_name: fullName, radio_code: code, rank_name: action === "owner_setup" ? "Chief" : "Cadet", role: action === "owner_setup" ? "owner" : "soldier",
       }, { onConflict: "id" });
       if (profileError) throw new Error("تعذر إنشاء ملف العسكري: " + profileError.message);
 
